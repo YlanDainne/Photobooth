@@ -1,13 +1,94 @@
 import express from 'express';
 import { createServer } from 'http';
+import { Server } from 'socket.io';
 import cors from 'cors';
+import os from 'os';
 
 const app = express();
 app.use(cors());
 
 const server = createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST']
+  }
+});
+
+function getLocalIp() {
+  const interfaces = os.networkInterfaces();
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]) {
+      const family = iface.family;
+      if ((family === 'IPv4' || family === 4) && !iface.internal) {
+        return iface.address;
+      }
+    }
+  }
+  return 'localhost';
+}
+
+const rooms = new Map();
+
+io.on('connection', (socket) => {
+  console.log(`Socket connected: ${socket.id}`);
+
+  // Create Room
+  socket.on('create-room', () => {
+    const roomId = Math.random().toString(36).substring(2, 7).toUpperCase();
+    rooms.set(roomId, {
+      id: roomId,
+      users: [{ id: socket.id, role: 'creator' }]
+    });
+    
+    socket.join(roomId);
+    const localIp = getLocalIp();
+    socket.emit('room-created', { roomId, localIp });
+    console.log(`Room created: ${roomId} by creator: ${socket.id}`);
+  });
+
+  // Set Nickname
+  socket.on('set-nickname', ({ roomId, nickname }) => {
+    const cleanRoomId = roomId.trim().toUpperCase();
+    const room = rooms.get(cleanRoomId);
+    if (!room) return;
+
+    const user = room.users.find(u => u.id === socket.id);
+    if (user) {
+      user.nickname = nickname.trim().substring(0, 12);
+      console.log(`User ${socket.id} set nickname to: ${user.nickname}`);
+    }
+
+    const userList = room.users.map(u => ({
+      id: u.id,
+      role: u.role,
+      nickname: u.nickname || ''
+    }));
+    io.to(cleanRoomId).emit('users-updated', { users: userList });
+
+    const allSet = room.users.every(u => !!u.nickname);
+    if (room.users.length === 2 && allSet) {
+      io.to(cleanRoomId).emit('navigate-to', { view: 'dashboard' });
+      console.log(`Both players ready with nicknames in room ${cleanRoomId}`);
+    }
+  });
+
+  socket.on('disconnecting', () => {
+    for (const roomId of socket.rooms) {
+      if (roomId === socket.id) continue;
+      const room = rooms.get(roomId);
+      if (room) {
+        room.users = room.users.filter(u => u.id !== socket.id);
+        socket.to(roomId).emit('peer-disconnected');
+        if (room.users.length === 0) {
+          rooms.delete(roomId);
+        }
+      }
+    }
+  });
+});
 
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Photobooth Server listening on port ${PORT}`);
+  console.log(`Photobooth Socket.io Server listening on port ${PORT}`);
 });
