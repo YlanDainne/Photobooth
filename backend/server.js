@@ -12,7 +12,8 @@ const io = new Server(server, {
   cors: {
     origin: '*',
     methods: ['GET', 'POST']
-  }
+  },
+  maxHttpBufferSize: 1e7
 });
 
 function getLocalIp() {
@@ -74,6 +75,50 @@ io.on('connection', (socket) => {
     });
     
     console.log(`User ${socket.id} joined room ${cleanRoomId}`);
+  });
+
+  // Camera activation and WebRTC initiation
+  socket.on('camera-active', ({ roomId }) => {
+    const cleanRoomId = roomId.trim().toUpperCase();
+    const room = rooms.get(cleanRoomId);
+    if (!room) return;
+
+    const user = room.users.find(u => u.id === socket.id);
+    if (user) {
+      user.cameraActive = true;
+    }
+
+    if (room.users.length === 2 && room.users.every(u => u.cameraActive)) {
+      io.to(cleanRoomId).emit('initiate-webrtc', {
+        roomId: cleanRoomId,
+        creatorId: room.users[0].id,
+        joinerId: room.users[1].id
+      });
+    }
+  });
+
+  // WebRTC Signaling Relays
+  socket.on('webrtc-offer', ({ roomId, offer }) => {
+    socket.to(roomId).emit('webrtc-offer', { offer });
+  });
+
+  socket.on('webrtc-answer', ({ roomId, answer }) => {
+    socket.to(roomId).emit('webrtc-answer', { answer });
+  });
+
+  socket.on('webrtc-ice-candidate', ({ roomId, candidate }) => {
+    socket.to(roomId).emit('webrtc-ice-candidate', { candidate });
+  });
+
+  socket.on('request-room-ready-trigger', ({ roomId }) => {
+    const room = rooms.get(roomId);
+    if (room && room.users.length === 2) {
+      io.to(roomId).emit('initiate-webrtc', {
+        roomId,
+        creatorId: room.users[0].id,
+        joinerId: room.users[1].id
+      });
+    }
   });
 
   // Set Nickname

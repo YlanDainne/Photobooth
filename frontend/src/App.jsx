@@ -2,15 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Sparkles, HelpCircle, Check, Users, AlertTriangle, QrCode } from 'lucide-react';
 import RetroButton from './components/RetroButton';
 import QrScanner from './components/QrScanner';
-
-// Mock socket client shell for compile verification (actual client file added in API Integration commit)
-const socket = {
-  connect: () => {},
-  on: (event, callback) => {},
-  off: (event) => {},
-  emit: (event, data) => {},
-  id: 'temp-id'
-};
+import { socket } from './utils/socket';
 
 function App() {
   const [roomId, setRoomId] = useState('');
@@ -60,6 +52,10 @@ function App() {
       setView('set-nickname');
     });
 
+    socket.on('initiate-webrtc', () => {
+      setPeerConnected(true);
+    });
+
     socket.on('peer-disconnected', () => {
       setPeerConnected(false);
       setRoomUsers([]);
@@ -84,12 +80,17 @@ function App() {
       socket.off('room-created');
       socket.off('room-joined');
       socket.off('room-ready');
+      socket.off('initiate-webrtc');
       socket.off('peer-disconnected');
       socket.off('users-updated');
       socket.off('navigate-to');
       socket.off('error-msg');
     };
   }, []);
+
+  useEffect(() => {
+    socket.roomId = roomId;
+  }, [roomId]);
 
   const handleCreateRoom = () => {
     socket.emit('create-room');
@@ -224,7 +225,7 @@ function App() {
                         className="w-full mt-1"
                       >
                         Create Room
-                  </RetroButton>
+                      </RetroButton>
                     </div>
                     <div className="bg-retroCyan border-4 border-black p-4 retro-shadow-sm flex flex-col gap-3">
                       <h3 className="font-black text-sm uppercase tracking-wide flex items-center gap-2">
