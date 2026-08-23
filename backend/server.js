@@ -147,6 +147,27 @@ io.on('connection', (socket) => {
     }
   });
 
+  // Feature selection and navigation handlers
+  socket.on('request-feature', ({ roomId, feature }) => {
+    const cleanRoomId = roomId.trim().toUpperCase();
+    let targetView = 'dashboard';
+    if (feature === 'photobooth') targetView = 'booth';
+    if (feature === 'quiz') targetView = 'quiz-setup';
+    io.to(cleanRoomId).emit('navigate-to', { view: targetView });
+  });
+
+  socket.on('request-dashboard', ({ roomId }) => {
+    const cleanRoomId = roomId.trim().toUpperCase();
+    const room = rooms.get(cleanRoomId);
+    if (room) {
+      room.users.forEach(u => {
+        u.quizReady = false;
+        u.quizNextRound = false;
+      });
+    }
+    io.to(cleanRoomId).emit('navigate-to', { view: 'dashboard' });
+  });
+
   socket.on('disconnecting', () => {
     for (const roomId of socket.rooms) {
       if (roomId === socket.id) continue;

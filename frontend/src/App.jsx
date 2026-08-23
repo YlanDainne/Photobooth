@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Sparkles, HelpCircle, Check, Users, AlertTriangle, QrCode } from 'lucide-react';
 import RetroButton from './components/RetroButton';
 import QrScanner from './components/QrScanner';
+import Dashboard from './components/Dashboard';
 import { socket } from './utils/socket';
 
 function App() {
@@ -128,6 +129,11 @@ function App() {
 
   const joinLink = getDynamicJoinLink();
 
+  const myUser = roomUsers.find(u => u.id === socket.id);
+  const partnerUser = roomUsers.find(u => u.id !== socket.id);
+  const myNickname = myUser?.nickname || (role === 'creator' ? 'Creator' : 'Joiner');
+  const partnerNickname = partnerUser?.nickname || (role === 'creator' ? 'Joiner' : 'Creator');
+
   return (
     <div className="min-h-screen flex flex-col justify-between">
       <div className="bg-black text-retroYellow py-2 font-mono text-xs md:text-sm font-bold border-b-4 border-black overflow-hidden relative select-none">
@@ -137,6 +143,22 @@ function App() {
       </div>
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 py-8 flex flex-col items-center justify-center relative">
+        {view !== 'welcome' && view !== 'dashboard' && (
+          <div className="w-full max-w-4xl flex items-center justify-between bg-white border-4 border-black p-3 mb-6 retro-shadow">
+            <span className="font-mono text-xs md:text-sm font-black uppercase">
+              📍 ACTIVE PORTAL: {view.startsWith('quiz') ? '🧠 KNOW ME QUIZ' : '📸 RETRO PHOTOBOOTH'}
+            </span>
+            <RetroButton
+              onClick={() => socket.emit('request-dashboard', { roomId })}
+              color="bg-retroPink"
+              size="sm"
+              className="text-xs"
+            >
+              🏠 HUB MENU
+            </RetroButton>
+          </div>
+        )}
+
         {view === 'welcome' && (
           <div className="w-full max-w-md bg-white border-4 border-black p-6 md:p-8 retro-shadow flex flex-col gap-6">
             {showScanner ? (
@@ -311,6 +333,16 @@ function App() {
               </div>
             )}
           </div>
+        )}
+
+        {view === 'dashboard' && (
+          <Dashboard
+            roomId={roomId}
+            role={role}
+            socket={socket}
+            myNickname={myNickname}
+            partnerNickname={partnerNickname}
+          />
         )}
       </main>
 
