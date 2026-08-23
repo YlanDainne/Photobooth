@@ -47,6 +47,35 @@ io.on('connection', (socket) => {
     console.log(`Room created: ${roomId} by creator: ${socket.id}`);
   });
 
+  // Join Room
+  socket.on('join-room', ({ roomId }) => {
+    const cleanRoomId = roomId.trim().toUpperCase();
+    const room = rooms.get(cleanRoomId);
+
+    if (!room) {
+      socket.emit('error-msg', { message: 'Room not found.' });
+      return;
+    }
+
+    if (room.users.length >= 2) {
+      socket.emit('error-msg', { message: 'Room is full.' });
+      return;
+    }
+
+    room.users.push({ id: socket.id, role: 'joiner' });
+    socket.join(cleanRoomId);
+    
+    socket.emit('room-joined', { roomId: cleanRoomId, role: 'joiner' });
+    
+    io.to(cleanRoomId).emit('room-ready', {
+      roomId: cleanRoomId,
+      creatorId: room.users[0].id,
+      joinerId: socket.id
+    });
+    
+    console.log(`User ${socket.id} joined room ${cleanRoomId}`);
+  });
+
   // Set Nickname
   socket.on('set-nickname', ({ roomId, nickname }) => {
     const cleanRoomId = roomId.trim().toUpperCase();
